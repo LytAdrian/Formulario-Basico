@@ -4,6 +4,7 @@ import axios from 'axios';
 import './Form.css';
 import Header from './Header';
 import Chatbot from './Chatbot';
+import PagosChart from './PagosChart';
 
 function Form() {
   const [formData, setFormData] = useState({
@@ -19,6 +20,15 @@ function Form() {
   const [error, setError] = useState(null);
   const [alert, setAlert] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [showPagoModal, setShowPagoModal] = useState(false);
+  const [selectedContacto, setSelectedContacto] = useState(null);
+  const [pagoData, setPagoData] = useState({
+    monto: '',
+    concepto: '',
+    fecha: new Date().toISOString().split('T')[0]
+  });
+  const [pagosContacto, setPagosContacto] = useState([]);
+  const [chartKey, setChartKey] = useState(0);
   const navigate = useNavigate();
 
   // Verificar autenticación y cargar datos al iniciar
@@ -97,6 +107,81 @@ function Form() {
       console.error('Error al guardar contacto:', err);
       showAlert('Error al guardar el contacto', 'danger');
       setError('Error al guardar el contacto');
+    }
+  };
+
+  const handleOpenPagoModal = async (contacto) => {
+    setSelectedContacto(contacto);
+    setShowPagoModal(true);
+    // Cargar pagos del contacto
+    try {
+      const response = await axios.get(`http://localhost:3001/api/pagos/contacto/${contacto.id}`);
+      setPagosContacto(response.data);
+    } catch (err) {
+      console.error('Error al cargar pagos:', err);
+      setPagosContacto([]);
+    }
+  };
+
+  const handleClosePagoModal = () => {
+    setShowPagoModal(false);
+    setSelectedContacto(null);
+    setPagoData({
+      monto: '',
+      concepto: '',
+      fecha: new Date().toISOString().split('T')[0]
+    });
+    setPagosContacto([]);
+  };
+
+  const handlePagoChange = (e) => {
+    const { name, value } = e.target;
+    setPagoData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleSubmitPago = async (e) => {
+    e.preventDefault();
+    
+    if (!selectedContacto || !currentUser) {
+      showAlert('Error: Datos incompletos', 'danger');
+      return;
+    }
+
+    if (!pagoData.monto || parseFloat(pagoData.monto) <= 0) {
+      showAlert('El monto debe ser mayor a 0', 'danger');
+      return;
+    }
+    
+    try {
+      await axios.post('http://localhost:3001/api/pagos', {
+        contactoId: selectedContacto.id,
+        userId: currentUser.identificacion,
+        monto: pagoData.monto,
+        concepto: pagoData.concepto,
+        fecha: pagoData.fecha
+      });
+      
+      showAlert('Pago registrado exitosamente', 'success');
+      
+      // Recargar pagos del contacto
+      const response = await axios.get(`http://localhost:3001/api/pagos/contacto/${selectedContacto.id}`);
+      setPagosContacto(response.data);
+      
+      // Forzar recarga de la gráfica
+      setChartKey(prev => prev + 1);
+      
+      // Limpiar formulario de pago
+      setPagoData({
+        monto: '',
+        concepto: '',
+        fecha: new Date().toISOString().split('T')[0]
+      });
+    } catch (err) {
+      console.error('Error al registrar pago:', err);
+      showAlert('Error al registrar el pago', 'danger');
     }
   };
 
@@ -204,6 +289,7 @@ function Form() {
               <th scope="col">Ciudad</th>              
               <th scope="col">Teléfono</th>
               <th scope='col'>Genero</th>
+              <th scope='col'>Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -216,11 +302,131 @@ function Form() {
                 <td>{usuario.ciudad}</td>               
                 <td>{usuario.telefono}</td>
                 <td>{usuario.genero}</td>
+                <td>
+                  <button 
+                    className="btn btn-sm btn-success"
+                    onClick={() => handleOpenPagoModal(usuario)}
+                    title="Registrar pago"
+                  >
+                    💰 Pago
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+
+        {/* Gráfica de pagos */}
+        <div className="mt-5">
+          <PagosChart key={chartKey} userId={currentUser?.identificacion} />
+        </div>
       </div>
+
+      {/* Modal para registrar pagos */}
+      {showPagoModal && (
+        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="modal-dialog modal-lg">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">
+                  💰 Registrar Pago - {selectedContacto?.nombre} {selectedContacto?.apellidos}
+                </h5>
+                <button type="button" className="btn-close" onClick={handleClosePagoModal}></button>
+              </div>
+              <div className="modal-body">
+                <form onSubmit={handleSubmitPago}>
+                  <div className="row g-3">
+                    <div className="col-md-6">
+                      <label htmlFor="monto" className="form-label">Monto *</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        id="monto"
+                        name="monto"
+                        value={pagoData.monto}
+                        onChange={handlePagoChange}
+                        step="0.01"
+                        min="0.01"
+                        required
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label htmlFor="fecha" className="form-label">Fecha</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        id="fecha"
+                        name="fecha"
+                        value={pagoData.fecha}
+                        onChange={handlePagoChange}
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="concepto" className="form-label">Concepto</label>
+                      <textarea
+                        className="form-control"
+                        id="concepto"
+                        name="concepto"
+                        value={pagoData.concepto}
+                        onChange={handlePagoChange}
+                        rows="2"
+                        placeholder="Descripción del pago (opcional)"
+                      />
+                    </div>
+                    <div className="col-12">
+                      <button type="submit" className="btn btn-primary">Registrar Pago</button>
+                    </div>
+                  </div>
+                </form>
+
+                {/* Historial de pagos */}
+                <div className="mt-4">
+                  <h6>📋 Historial de Pagos</h6>
+                  {pagosContacto.length === 0 ? (
+                    <p className="text-muted">No hay pagos registrados para este contacto.</p>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="table table-sm table-striped">
+                        <thead>
+                          <tr>
+                            <th>Fecha</th>
+                            <th>Monto</th>
+                            <th>Concepto</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {pagosContacto.map((pago, idx) => (
+                            <tr key={idx}>
+                              <td>{new Date(pago.fecha).toLocaleDateString()}</td>
+                              <td>${parseFloat(pago.monto).toFixed(2)}</td>
+                              <td>{pago.concepto || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="table-info">
+                            <td><strong>Total:</strong></td>
+                            <td colSpan="2">
+                              <strong>
+                                ${pagosContacto.reduce((sum, p) => sum + parseFloat(p.monto), 0).toFixed(2)}
+                              </strong>
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={handleClosePagoModal}>
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

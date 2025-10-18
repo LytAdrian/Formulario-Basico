@@ -126,6 +126,31 @@ app.get('/api/pagos/usuario/:userId', async (req, res) => {
   }
 });
 
+// Endpoint para obtener estadísticas de pagos por contacto (para gráfica)
+app.get('/api/pagos/estadisticas/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const pool = await sql.connect(config);
+    const result = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT 
+          u.nombre + ' ' + u.apellidos AS contacto,
+          SUM(p.monto) AS total,
+          COUNT(p.id) AS cantidad_pagos
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        GROUP BY u.nombre, u.apellidos
+        ORDER BY total DESC
+      `);
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Error al obtener estadísticas de pagos:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Endpoint para registrar un nuevo usuario
 app.post('/api/register', async (req, res) => {
   try {
@@ -209,7 +234,35 @@ app.post('/api/chat', async (req, res) => {
     
     const contactos = contactosResult.recordset;
 
-    const SystemPrompt = 'Analiza la pregunta del usuario y de acuerdo a los contactos del usuario'
+    // Obtener los pagos del usuario con información de contactos
+    const pagosResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT p.*, u.nombre, u.apellidos 
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        ORDER BY p.fecha DESC
+      `);
+    
+    const pagos = pagosResult.recordset;
+
+    // Obtener estadísticas de pagos
+    const estadisticasResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT 
+          u.nombre + ' ' + u.apellidos AS contacto,
+          SUM(p.monto) AS total,
+          COUNT(p.id) AS cantidad_pagos
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        GROUP BY u.nombre, u.apellidos
+        ORDER BY total DESC
+      `);
+    
+    const estadisticasPagos = estadisticasResult.recordset;
 
     // Crear un resumen de los contactos para el contexto
     let contextInfo = '';
@@ -218,9 +271,34 @@ app.post('/api/chat', async (req, res) => {
       contactos.forEach((contacto, index) => {
         contextInfo += `${index + 1}. ${contacto.nombre} ${contacto.apellidos} - Tel: ${contacto.telefono}, Ciudad: ${contacto.ciudad}, Dirección: ${contacto.direccion}, Género: ${contacto.genero}\n`;
       });
-      contextInfo += `\nPuedes responder preguntas sobre estos contactos, hacer búsquedas, estadísticas, o cualquier consulta relacionada.`;
+      contextInfo += `\nTotal de contactos: ${contactos.length}`;
     } else {
       contextInfo = `\n\nEl usuario no tiene contactos registrados aún.`;
+    }
+
+    // Agregar información de pagos al contexto
+    if (pagos.length > 0) {
+      const totalPagos = pagos.reduce((sum, p) => sum + parseFloat(p.monto), 0);
+      contextInfo += `\n\n📊 INFORMACIÓN DE PAGOS:\n`;
+      contextInfo += `Total de pagos registrados: ${pagos.length}\n`;
+      contextInfo += `Monto total acumulado: $${totalPagos.toFixed(2)}\n\n`;
+      
+      contextInfo += `Últimos 5 pagos:\n`;
+      pagos.slice(0, 5).forEach((pago, index) => {
+        const fecha = new Date(pago.fecha).toLocaleDateString();
+        contextInfo += `${index + 1}. ${pago.nombre} ${pago.apellidos} - $${parseFloat(pago.monto).toFixed(2)} - ${fecha}${pago.concepto ? ' - ' + pago.concepto : ''}\n`;
+      });
+
+      if (estadisticasPagos.length > 0) {
+        contextInfo += `\nPagos por contacto (ordenados por total):\n`;
+        estadisticasPagos.forEach((stat, index) => {
+          contextInfo += `${index + 1}. ${stat.contacto}: $${parseFloat(stat.total).toFixed(2)} (${stat.cantidad_pagos} pagos)\n`;
+        });
+      }
+      
+      contextInfo += `\nPuedes responder preguntas sobre contactos, pagos, estadísticas, búsquedas, totales, promedios, etc.`;
+    } else {
+      contextInfo += `\n\nNo hay pagos registrados aún.`;
     }
 
     // Construir el historial de mensajes
