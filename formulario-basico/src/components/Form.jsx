@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import './Form.css';
 import Header from './Header';
+import Chatbot from './Chatbot';
 
 function Form() {
   const [formData, setFormData] = useState({
@@ -102,6 +103,7 @@ function Form() {
   return (
     <>
       <Header />
+      {currentUser && <Chatbot userId={currentUser.identificacion} />}
       <div className='container mt-4'>
         <h1>Formulario de Contacto</h1>
         
@@ -198,6 +200,8 @@ function Form() {
               <th scope="col">#</th>
               <th scope="col">Nombre</th>
               <th scope="col">Apellidos</th>
+              <th scope="col">Direccion</th>
+              <th scope="col">Ciudad</th>              
               <th scope="col">Teléfono</th>
               <th scope='col'>Genero</th>
             </tr>
@@ -208,6 +212,8 @@ function Form() {
                 <th scope="row">{index + 1}</th>
                 <td>{usuario.nombre}</td>
                 <td>{usuario.apellidos}</td>
+                <td>{usuario.direccion}</td>
+                <td>{usuario.ciudad}</td>               
                 <td>{usuario.telefono}</td>
                 <td>{usuario.genero}</td>
               </tr>

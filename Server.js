@@ -2,10 +2,21 @@ import express from 'express';
 import sql from 'mssql';
 import cors from 'cors';
 import config from './config/Config.js';
+import { OpenAI } from 'openai';
+import dotenv from 'dotenv';
+import bcrypt from 'bcrypt';
+
+dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Inicializar OpenAI con HuggingFace
+const openai = new OpenAI({
+  baseURL: "https://router.huggingface.co/v1",
+  apiKey: process.env.HF_TOKEN || process.env.OPENAI_API_KEY
+});
 
 // Endpoint para obtener usuarios filtrados por user_id
 app.get('/api/usuarios/:userId', async (req, res) => {
@@ -51,6 +62,70 @@ app.post('/api/usuarios', async (req, res) => {
   }
 });
 
+// Endpoint para registrar un pago a un contacto
+app.post('/api/pagos', async (req, res) => {
+  try {
+    const { contactoId, userId, monto, concepto, fecha } = req.body;
+    
+    if (!contactoId || !userId || !monto) {
+      return res.status(400).json({ error: 'contactoId, userId y monto son requeridos' });
+    }
+    
+    const pool = await sql.connect(config);
+    await pool.request()
+      .input('contactoId', sql.Int, parseInt(contactoId))
+      .input('userId', sql.Int, parseInt(userId))
+      .input('monto', sql.Decimal(10, 2), parseFloat(monto))
+      .input('concepto', sql.VarChar, concepto || '')
+      .input('fecha', sql.DateTime, fecha ? new Date(fecha) : new Date())
+      .query(`
+        INSERT INTO pagos (contacto_id, user_id, monto, concepto, fecha)
+        VALUES (@contactoId, @userId, @monto, @concepto, @fecha)
+      `);
+    
+    res.json({ message: 'Pago registrado exitosamente' });
+  } catch (error) {
+    console.error('Error al registrar pago:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint para obtener pagos por contacto
+app.get('/api/pagos/contacto/:contactoId', async (req, res) => {
+  try {
+    const { contactoId } = req.params;
+    const pool = await sql.connect(config);
+    const result = await pool.request()
+      .input('contactoId', sql.Int, parseInt(contactoId))
+      .query('SELECT * FROM pagos WHERE contacto_id = @contactoId ORDER BY fecha DESC');
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Error al obtener pagos:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint para obtener todos los pagos de un usuario
+app.get('/api/pagos/usuario/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const pool = await sql.connect(config);
+    const result = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT p.*, u.nombre, u.apellidos 
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        ORDER BY p.fecha DESC
+      `);
+    res.json(result.recordset);
+  } catch (error) {
+    console.error('Error al obtener pagos del usuario:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Endpoint para registrar un nuevo usuario
 app.post('/api/register', async (req, res) => {
   try {
@@ -81,11 +156,16 @@ app.post('/api/register', async (req, res) => {
       return res.status(400).json({ error: 'El usuario ya existe con esa identificación o email' });
     }
 
-    // Insertar nuevo usuario
+    // Hashear la contraseña con bcrypt
+    const saltRounds = 10;
+    const hashedPassword = await bcrypt.hash(password, saltRounds);
+    console.log('Contraseña hasheada exitosamente');
+
+    // Insertar nuevo usuario con contraseña hasheada
     await pool.request()
       .input('identificacion', sql.Int, parseInt(identificacion))
       .input('email', sql.VarChar, email)
-      .input('password', sql.VarChar, password)
+      .input('password', sql.VarChar, hashedPassword)
       .query(`
         INSERT INTO logins (Identificacion, Email, Passwords)
         VALUES (@identificacion, @email, @password)
@@ -104,6 +184,81 @@ app.post('/api/register', async (req, res) => {
     res.status(500).json({ 
       error: error.message,
       details: error.originalError?.info?.message || 'Error en la base de datos'
+    });
+  }
+});
+
+// Endpoint para el chatbot con contexto de contactos del usuario
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { message, conversationHistory, userId } = req.body;
+
+    if (!message) {
+      return res.status(400).json({ error: 'El mensaje es requerido' });
+    }
+
+    if (!userId) {
+      return res.status(400).json({ error: 'userId es requerido' });
+    }
+
+    // Obtener los contactos del usuario para darle contexto a la IA
+    const pool = await sql.connect(config);
+    const contactosResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query('SELECT * FROM usuarios WHERE user_id = @userId');
+    
+    const contactos = contactosResult.recordset;
+
+    const SystemPrompt = 'Analiza la pregunta del usuario y de acuerdo a los contactos del usuario'
+
+    // Crear un resumen de los contactos para el contexto
+    let contextInfo = '';
+    if (contactos.length > 0) {
+      contextInfo = `\n\nTienes acceso a los siguientes contactos del usuario:\n`;
+      contactos.forEach((contacto, index) => {
+        contextInfo += `${index + 1}. ${contacto.nombre} ${contacto.apellidos} - Tel: ${contacto.telefono}, Ciudad: ${contacto.ciudad}, Dirección: ${contacto.direccion}, Género: ${contacto.genero}\n`;
+      });
+      contextInfo += `\nPuedes responder preguntas sobre estos contactos, hacer búsquedas, estadísticas, o cualquier consulta relacionada.`;
+    } else {
+      contextInfo = `\n\nEl usuario no tiene contactos registrados aún.`;
+    }
+
+    // Construir el historial de mensajes
+    const messages = [
+      {
+        role: 'system',
+        content: `Eres un asistente útil y amigable especializado en ayudar a gestionar contactos. Responde de manera clara y concisa.${contextInfo}`
+      },
+      ...(conversationHistory || []),
+      {
+        role: 'user',
+        content: message
+      }
+    ];
+
+    // Llamar a la API de DeepSeek
+    const completion = await openai.chat.completions.create({
+      model: 'deepseek-ai/DeepSeek-V3.2-Exp:novita',
+      messages: messages,
+      temperature: 0.7,
+      max_tokens: 1000
+    });
+
+    const reply = completion.choices[0].message.content;
+
+    res.json({
+      success: true,
+      reply: reply,
+      usage: completion.usage,
+      contactosCount: contactos.length
+    });
+
+  } catch (error) {
+    console.error('Error en el chat:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Error al procesar el mensaje',
+      details: error.message
     });
   }
 });
@@ -133,20 +288,18 @@ app.post('/api/login', async (req, res) => {
       console.log('Buscando por identificación (INT):', parseInt(identifier));
       result = await pool.request()
         .input('identificacion', sql.Int, parseInt(identifier))
-        .input('password', sql.VarChar, password)
         .query(`
-          SELECT Identificacion, Email FROM logins 
-          WHERE Identificacion = @identificacion AND Passwords = @password
+          SELECT Identificacion, Email, Passwords FROM logins 
+          WHERE Identificacion = @identificacion
         `);
     } else {
       // Buscar por email (VARCHAR)
       console.log('Buscando por email (VARCHAR):', identifier);
       result = await pool.request()
         .input('email', sql.VarChar, identifier)
-        .input('password', sql.VarChar, password)
         .query(`
-          SELECT Identificacion, Email FROM logins 
-          WHERE Email = @email AND Passwords = @password
+          SELECT Identificacion, Email, Passwords FROM logins 
+          WHERE Email = @email
         `);
     }
     
@@ -154,7 +307,14 @@ app.post('/api/login', async (req, res) => {
       return res.status(401).json({ error: 'Credenciales incorrectas' });
     }
 
+    // Comparar la contraseña con bcrypt
     const user = result.recordset[0];
+    const passwordMatch = await bcrypt.compare(password, user.Passwords);
+    
+    if (!passwordMatch) {
+      return res.status(401).json({ error: 'Credenciales incorrectas' });
+    }
+
     res.json({ 
       message: 'Login exitoso',
       user: { 
