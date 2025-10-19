@@ -5,8 +5,16 @@ import config from './config/Config.js';
 import { OpenAI } from 'openai';
 import dotenv from 'dotenv';
 import bcrypt from 'bcrypt';
+import PDFDocument from 'pdfkit';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
 
 dotenv.config();
+
+// Obtener __dirname en ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(cors());
@@ -147,6 +155,246 @@ app.get('/api/pagos/estadisticas/:userId', async (req, res) => {
     res.json(result.recordset);
   } catch (error) {
     console.error('Error al obtener estadísticas de pagos:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint para obtener código de reporte y datos del usuario
+app.get('/api/reporte/codigo/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const pool = await sql.connect(config);
+    
+    // Obtener datos del usuario
+    const userResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query('SELECT * FROM logins WHERE Identificacion = @userId');
+    
+    const usuario = userResult.recordset[0];
+    
+    // Generar código de reporte (SE + número autoincremental)
+    // Por simplicidad, usamos timestamp + random para generar código único
+    const timestamp = Date.now();
+    const codigo = `SE${String(timestamp).slice(-4)}`;
+    
+    res.json({
+      codigoReporte: codigo,
+      usuario: usuario
+    });
+  } catch (error) {
+    console.error('Error al obtener código de reporte:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Endpoint para generar PDF de pagos
+app.get('/api/pagos/pdf/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { nombreEmpresa, tituloDocumento } = req.query;
+    
+    const pool = await sql.connect(config);
+    
+    // Obtener pagos del usuario
+    const pagosResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT p.*, u.nombre, u.apellidos 
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        ORDER BY p.fecha DESC
+      `);
+    
+    const pagos = pagosResult.recordset;
+    
+    // Obtener estadísticas
+    const estadisticasResult = await pool.request()
+      .input('userId', sql.Int, parseInt(userId))
+      .query(`
+        SELECT 
+          u.nombre + ' ' + u.apellidos AS contacto,
+          SUM(p.monto) AS total,
+          COUNT(p.id) AS cantidad_pagos
+        FROM pagos p
+        INNER JOIN usuarios u ON p.contacto_id = u.id
+        WHERE p.user_id = @userId
+        GROUP BY u.nombre, u.apellidos
+        ORDER BY total DESC
+      `);
+    
+    const estadisticas = estadisticasResult.recordset;
+    
+    // Crear documento PDF
+    const doc = new PDFDocument({ margin: 50, size: 'LETTER' });
+    
+    // Configurar headers para descarga
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=reporte-pagos-${Date.now()}.pdf`);
+    
+    // Pipe del PDF a la respuesta
+    doc.pipe(res);
+    
+    // ENCABEZADO
+    // Agregar logo si existe
+    const logoPath = path.join(__dirname, 'assets', 'logo.jpg');
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, 50, 50, { width: 100 });
+      doc.moveDown(3);
+    }
+    
+    doc.fontSize(20)
+       .fillColor('#2c3e50')
+       .text(nombreEmpresa || 'Mi Empresa', { align: 'center' })
+       .moveDown(0.5);
+    
+    doc.fontSize(16)
+       .fillColor('#34495e')
+       .text(tituloDocumento || 'Reporte de Pagos', { align: 'center' })
+       .moveDown(0.3);
+    
+    doc.fontSize(10)
+       .fillColor('#7f8c8d')
+       .text(`Fecha de generación: ${new Date().toLocaleDateString('es-ES', { 
+         year: 'numeric', 
+         month: 'long', 
+         day: 'numeric',
+         hour: '2-digit',
+         minute: '2-digit'
+       })}`, { align: 'center' })
+       .moveDown(1);
+    
+    // Línea separadora
+    doc.strokeColor('#3498db')
+       .lineWidth(2)
+       .moveTo(50, doc.y)
+       .lineTo(562, doc.y)
+       .stroke()
+       .moveDown(1);
+    
+    // RESUMEN GENERAL
+    const totalGeneral = pagos.reduce((sum, p) => sum + parseFloat(p.monto), 0);
+    
+    doc.fontSize(14)
+       .fillColor('#2c3e50')
+       .text('📊 Resumen General', { underline: true })
+       .moveDown(0.5);
+    
+    doc.fontSize(11)
+       .fillColor('#34495e')
+       .text(`Total de pagos registrados: ${pagos.length}`, { indent: 20 })
+       .text(`Monto total acumulado: $${totalGeneral.toFixed(2)}`, { indent: 20 })
+       .text(`Promedio por pago: $${(totalGeneral / pagos.length || 0).toFixed(2)}`, { indent: 20 })
+       .moveDown(1.5);
+    
+    // ESTADÍSTICAS POR CONTACTO
+    if (estadisticas.length > 0) {
+      doc.fontSize(14)
+         .fillColor('#2c3e50')
+         .text('💰 Pagos por Contacto', { underline: true })
+         .moveDown(0.5);
+      
+      // Tabla de estadísticas
+      const tableTop = doc.y;
+      const col1X = 70;
+      const col2X = 350;
+      const col3X = 470;
+      
+      // Headers de tabla
+      doc.fontSize(10)
+         .fillColor('#ffffff')
+         .rect(50, tableTop, 512, 25)
+         .fill('#3498db');
+      
+      doc.fillColor('#ffffff')
+         .text('Contacto', col1X, tableTop + 8)
+         .text('Total Pagado', col2X, tableTop + 8)
+         .text('Cantidad', col3X, tableTop + 8);
+      
+      let yPos = tableTop + 30;
+      
+      estadisticas.forEach((stat, index) => {
+        const bgColor = index % 2 === 0 ? '#ecf0f1' : '#ffffff';
+        doc.rect(50, yPos - 5, 512, 20).fill(bgColor);
+        
+        doc.fillColor('#2c3e50')
+           .fontSize(9)
+           .text(stat.contacto, col1X, yPos)
+           .text(`$${parseFloat(stat.total).toFixed(2)}`, col2X, yPos)
+           .text(stat.cantidad_pagos.toString(), col3X, yPos);
+        
+        yPos += 20;
+      });
+      
+      doc.moveDown(2);
+    }
+    
+    // DETALLE DE PAGOS
+    doc.addPage();
+    
+    doc.fontSize(14)
+       .fillColor('#2c3e50')
+       .text('📋 Detalle de Pagos', { underline: true })
+       .moveDown(0.5);
+    
+    if (pagos.length === 0) {
+      doc.fontSize(11)
+         .fillColor('#7f8c8d')
+         .text('No hay pagos registrados.', { align: 'center' });
+    } else {
+      pagos.forEach((pago, index) => {
+        if (doc.y > 700) {
+          doc.addPage();
+        }
+        
+        const fecha = new Date(pago.fecha).toLocaleDateString('es-ES');
+        
+        // Caja para cada pago
+        doc.rect(50, doc.y, 512, 60)
+           .stroke('#bdc3c7');
+        
+        const boxY = doc.y + 10;
+        
+        doc.fontSize(11)
+           .fillColor('#2c3e50')
+           .font('Helvetica-Bold')
+           .text(`${index + 1}. ${pago.nombre} ${pago.apellidos}`, 60, boxY);
+        
+        doc.font('Helvetica')
+           .fontSize(10)
+           .fillColor('#34495e')
+           .text(`Fecha: ${fecha}`, 60, boxY + 18)
+           .text(`Monto: $${parseFloat(pago.monto).toFixed(2)}`, 60, boxY + 33);
+        
+        if (pago.concepto) {
+          doc.fillColor('#7f8c8d')
+             .text(`Concepto: ${pago.concepto}`, 250, boxY + 18, { width: 300 });
+        }
+        
+        doc.moveDown(4);
+      });
+    }
+    
+    // PIE DE PÁGINA
+    const pages = doc.bufferedPageRange();
+    for (let i = 0; i < pages.count; i++) {
+      doc.switchToPage(i);
+      
+      doc.fontSize(8)
+         .fillColor('#95a5a6')
+         .text(
+           `Página ${i + 1} de ${pages.count}`,
+           50,
+           doc.page.height - 50,
+           { align: 'center' }
+         );
+    }
+    
+    // Finalizar PDF
+    doc.end();
+    
+  } catch (error) {
+    console.error('Error al generar PDF:', error);
     res.status(500).json({ error: error.message });
   }
 });

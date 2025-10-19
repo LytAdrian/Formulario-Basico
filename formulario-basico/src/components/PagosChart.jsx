@@ -176,7 +176,7 @@ function PagosChart({ userId }) {
 
   return (
     <div className="card shadow-sm">
-      <div className="card-header bg-primary text-white">
+      <div className="card-header bg-success text-white">
         <h5 className="mb-0">📊 Distribución de Pagos por Contacto</h5>
       </div>
       <div className="card-body">

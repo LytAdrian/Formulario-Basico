@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import './Header.css';
 
 function Header() {
   const [user, setUser] = useState(null);
@@ -30,14 +31,14 @@ function Header() {
   };
 
   return (
-    <header className="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
+    <header className="navbar navbar-expand-lg navbar-dark bg-green mb-4">
       <div className="container">
         <a className="navbar-brand" href="/">Registro de Contacto</a>
-        <div className="ms-auto d-flex align-items-center">
+        <div className="ms-auto">
           {user ? (
-            <>
-              <span className="text-white me-3">
-                Bienvenido, {user.email}
+            <div className="user-info">
+              <span className="user-email" title={user.email}>
+                {user.email}
               </span>
               <button 
                 className="btn btn-outline-light" 
@@ -46,11 +47,11 @@ function Header() {
               >
                 Cerrar Sesión
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="d-flex gap-2">
               <button 
-                className="btn btn-outline-light me-2" 
+                className="btn btn-outline-light" 
                 type="button"
                 onClick={handleLogin}
               >
@@ -63,7 +64,7 @@ function Header() {
               >
                 Registrarse
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>

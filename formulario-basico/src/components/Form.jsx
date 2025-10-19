@@ -5,6 +5,7 @@ import './Form.css';
 import Header from './Header';
 import Chatbot from './Chatbot';
 import PagosChart from './PagosChart';
+import ExportPDF from './ExportPDF';
 
 function Form() {
   const [formData, setFormData] = useState({
@@ -276,10 +277,16 @@ function Form() {
             </select>
           </div>
           <div id="liveAlertPlaceholder"></div>
-            <button type="submit" className="btn btn-primary">Guardar</button>
+            <button type="submit" className="btn btn-success">Guardar</button>
         </form>
 
-        <table className="table mt-4">
+        {/* Botón de exportación PDF */}
+        <div className="d-flex justify-content-between align-items-center mt-4 mb-3">
+          <h3>Lista de Contactos</h3>
+          <ExportPDF userId={currentUser?.identificacion} />
+        </div>
+
+        <table className="table mt-2">
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -374,7 +381,7 @@ function Form() {
                       />
                     </div>
                     <div className="col-12">
-                      <button type="submit" className="btn btn-primary">Registrar Pago</button>
+                      <button type="submit" className="btn btn-success">Registrar Pago</button>
                     </div>
                   </div>
                 </form>

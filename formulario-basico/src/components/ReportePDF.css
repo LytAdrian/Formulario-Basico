@@ -1,0 +1,322 @@
+/* Estilos para el reporte PDF */
+.reporte-pdf-container {
+  padding: 30px 40px 70px 40px;
+  background: white;
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  color: #2c3e50;
+  width: 793px;      /* ancho A4 vertical */
+  height: 1122px;    /* 🔹 altura exacta A4 */
+  margin: 0 auto;
+  position: relative; /* para que el footer absoluto se ubique bien */
+  box-sizing: border-box;
+  overflow: hidden;   /* evita que el contenido “salte” de página */
+}
+/* ENCABEZADO */
+.pdf-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 15px;
+}
+
+.pdf-header-left {
+  flex: 1;
+  text-align: left;
+}
+
+.pdf-header-right {
+  flex-shrink: 0;
+  margin-left: 20px;
+}
+
+.pdf-logo {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.pdf-empresa {
+  font-size: 18px;
+  font-weight: bold;
+  color: #2c3e50;
+  margin: 0 0 5px 0;
+  line-height: 1.2;
+}
+
+.pdf-titulo {
+  font-size: 14px;
+  color: #34495e;
+  margin: 0;
+  font-weight: normal;
+}
+
+/* BARRA DE INFORMACIÓN */
+.pdf-info-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 11px;
+}
+
+.pdf-info-left,
+.pdf-info-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pdf-fecha-label,
+.pdf-codigo-label {
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.pdf-divider {
+  border: none;
+  border-top: 2px solid #27ae60;
+  margin: 10px 0 20px 0;
+}
+
+/* SECCIONES */
+.pdf-section {
+  margin: 20px 0;
+}
+
+.pdf-section-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: #2c3e50;
+  border-bottom: 2px solid #27ae60;
+  padding-bottom: 8px;
+  margin-bottom: 15px;
+}
+
+/* DATOS DEL USUARIO */
+.pdf-usuario-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  background: #f8f9fa;
+  padding: 15px;
+  border-radius: 5px;
+  border: 1px solid #dee2e6;
+}
+
+.pdf-usuario-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pdf-label {
+  font-size: 11px;
+  color: #6c757d;
+  font-weight: 600;
+}
+
+.pdf-value {
+  font-size: 12px;
+  color: #2c3e50;
+  font-weight: normal;
+}
+
+/* TABLA */
+.pdf-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 15px 0;
+  font-size: 11px;
+}
+
+.pdf-table thead {
+  background: #27ae60;
+  color: white;
+}
+
+.pdf-table th {
+  padding: 10px 8px;
+  text-align: left;
+  border: 1px solid #229954;
+  font-weight: bold;
+  font-size: 11px;
+}
+
+.pdf-table td {
+  padding: 8px;
+  text-align: left;
+  border: 1px solid #dee2e6;
+  font-size: 10px;
+}
+
+.pdf-row-even {
+  background: #f8f9fa;
+}
+
+.pdf-row-odd {
+  background: white;
+}
+
+.pdf-monto {
+  text-align: right;
+  font-weight: 600;
+  color: #27ae60;
+}
+
+/* TOTAL */
+.pdf-table tfoot {
+  background: #34495e;
+  color: white;
+  font-weight: bold;
+}
+
+.pdf-total-row td {
+  padding: 12px 8px;
+  border: 1px solid #2c3e50;
+}
+
+.pdf-total-label {
+  text-align: right;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.pdf-total-monto {
+  text-align: right;
+  font-size: 13px;
+  font-weight: bold;
+  color: white;
+}
+
+.pdf-no-data {
+  text-align: center;
+  color: #7f8c8d;
+  font-style: italic;
+  padding: 20px;
+  font-size: 12px;
+}
+
+/* FIRMA Y OBSERVACIONES */
+.pdf-firma-section {
+  margin-top: 40px;
+  margin-bottom: 60px;
+  page-break-inside: avoid;
+}
+
+.pdf-firma-observaciones {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 20px;
+}
+
+.pdf-observaciones h4,
+.pdf-firma h4 {
+  font-size: 12px;
+  color: #2c3e50;
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+
+.pdf-observaciones-box {
+  border: 1px solid #dee2e6;
+  min-height: 80px;
+  border-radius: 4px;
+  background: #f8f9fa;
+}
+
+.pdf-firma-box {
+  border: 1px solid #dee2e6;
+  min-height: 60px;
+  border-radius: 4px;
+  background: #f8f9fa;
+  margin-bottom: 10px;
+}
+
+.pdf-firma-line {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #6c757d;
+}
+
+.pdf-firma-nombre {
+  text-align: center;
+  font-size: 10px;
+  color: #6c757d;
+  margin-top: 5px;
+}
+
+/* PIE DE PÁGINA */
+.pdf-footer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+  padding: 10px 40px;
+  margin: 0;
+}
+
+.pdf-footer-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.pdf-footer-left {
+  flex: 1;
+}
+
+.pdf-footer-left p {
+  margin: 0;
+  font-size: 8px;
+  color: white;
+  line-height: 1.4;
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 400;
+}
+
+.pdf-footer-small {
+  font-size: 7px !important;
+  font-style: normal;
+  margin-top: 3px !important;
+  opacity: 0.95;
+}
+
+.pdf-footer-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.pdf-page-number {
+  font-size: 9px;
+  color: white;
+  font-weight: 600;
+  margin: 0;
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  background: rgba(255, 255, 255, 0.2);
+  padding: 4px 10px;
+  border-radius: 3px;
+}
+
+/* SALTO DE PÁGINA */
+.pdf-page-break {
+  page-break-before: always;
+}
+
+/* Estilos para impresión */
+@media print {
+  .reporte-pdf-container {
+    padding: 20px;
+  }
+  
+  .pdf-page-break {
+    page-break-before: always;
+  }
+  
+  .pdf-footer {
+    position: fixed;
+    bottom: 0;
+  }
+}

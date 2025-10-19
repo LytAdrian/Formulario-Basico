@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from './Header';
+import './Home.css';
 
 function Home() {
   const navigate = useNavigate();
@@ -25,13 +26,13 @@ function Home() {
             </p>
             <div className="d-grid gap-2 d-sm-flex justify-content-sm-center">
               <button 
-                className="btn btn-primary btn-lg px-4 gap-3" 
+                className="btn btn-lg px-4 gap-3 home-btn-login" 
                 onClick={() => navigate('/login')}
               >
                 Iniciar Sesión
               </button>
               <button 
-                className="btn btn-outline-primary btn-lg px-4" 
+                className="btn btn-lg px-4 home-btn-register" 
                 onClick={() => navigate('/register')}
               >
                 Registrarse
